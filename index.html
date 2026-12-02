@@ -63,11 +63,11 @@ input{border:2px solid #d5c6a5;border-radius:10px;padding:10px;font-size:16px;ma
 <div class="menuGrid">
 <button onclick="startGame()">▶ SPELEN</button><button class="secondary" onclick="show('shop')">🛍️ AVATAR SHOP</button>
 <button class="secondary" onclick="show('editor')">🧱 LEVEL EDITOR</button><button class="dark" onclick="show('multiplayer')">👥 MULTIPLAYER</button><button class="dark" onclick="show('profile')">👤 PROFIEL</button>
-<button class="dark" onclick="show('achievements')">🏆 PRESTATIES</button><button class="dark" onclick="show('settings')">⚙️ INSTELLINGEN</button>
+<button class="dark" onclick="show('achievements')">🏆 PRESTATIES</button><button class="dark" onclick="show('settings')">⚙️ INSTELLINGEN</button><button class="dark" id="adminMenuButton" style="display:none" onclick="show('admin')">🛠️ ADMIN CONTROLS</button>
 </div><small>Een vrolijk 2D-platformspel</small>
 </section>
 <section id="game" class="screen">
-<div id="gameWrap"><div id="hud"><span id="levelName">🍬 Snoepwereld · Level 1</span><span>❤️ <b id="hp">3</b></span><span>🪙 <b id="runCoins">0</b></span></div><canvas id="canvas" width="900" height="506"></canvas></div>
+<div id="gameWrap"><div id="hud"><span id="levelName">🍬 Snoepwereld · Level 1</span><span>🪙 <b id="runCoins">0</b></span></div><canvas id="canvas" width="900" height="506"></canvas></div>
 <div class="controls"><div class="row"><button class="secondary" id="left">◀</button><button class="secondary" id="right">▶</button></div><div class="row"><button id="attack">⚔️</button><button id="jump">⬆️</button></div></div>
 <div class="row"><button class="dark" onclick="show('home')">Menu</button><button class="dark" onclick="restart()">Opnieuw</button></div>
 </section>
@@ -76,12 +76,33 @@ input{border:2px solid #d5c6a5;border-radius:10px;padding:10px;font-size:16px;ma
 <section id="profile" class="screen"><h2>👤 Spelersprofiel</h2><div class="card"><p>Gebruikersnaam</p><div class="row"><input id="username" maxlength="16" value="MonsterFan" onchange="saveName()"><button onclick="saveName()">Opslaan</button></div><p style="margin-top:12px">⭐ Spelerslevel: <b id="pLevel">1</b></p><p>🪙 Munten: <b id="pCoins">0</b></p><p>🏆 Levels voltooid: <b id="pWins">0</b></p></div><button class="dark" onclick="show('home')">Terug</button></section>
 <section id="achievements" class="screen"><h2>🏆 Prestaties</h2><div class="card" id="achList"></div><button class="dark" onclick="show('home')">Terug</button></section>
 <section id="multiplayer" class="screen"><h2>👥 Multiplayer</h2><div class="card"><p><b>Samen spelen met maximaal 3 spelers</b></p><p style="margin-top:10px">De multiplayer-knop staat nu in het menu. Online spelen, vrienden uitnodigen en chatten zijn nog niet aangesloten; daarvoor is een online server en accountsysteem nodig.</p><p style="margin-top:10px">Deze versie is voorlopig voor één speler op dit apparaat.</p></div><button class="dark" onclick="show('home')">Terug naar menu</button></section>
+<section id="admin" class="screen">
+<h2>🛠️ OWNER ADMIN CONTROLS</h2>
+<p>Beheer MONSTER HOP op dit apparaat.</p>
+<div class="card">
+<h3>🎮 Spelinstellingen aanpassen</h3>
+<label>Munten toevoegen</label><input id="adminCoins" type="number" min="0" max="999999" value="100">
+<button onclick="adminAddCoins()">Munten toevoegen</button>
+<label style="display:block;margin-top:12px">Level instellen</label><input id="adminLevel" type="number" min="1" max="9999" value="1">
+<button onclick="adminSetLevel()">Level aanpassen</button>
+<label style="display:block;margin-top:12px">Monsterkleur</label><input id="adminColor" type="color" value="#83dc9b">
+<button onclick="adminSetColor()">Kleur-update toepassen</button>
+</div>
+<div class="card">
+<h3>🔄 Gamebeheer</h3>
+<button class="secondary" onclick="adminResetProgress()">Spelvoortgang resetten</button>
+<p style="font-size:12px;margin-top:10px">Updates worden lokaal opgeslagen op dit apparaat. Voor updates die bij alle spelers verschijnen is een online server/update-systeem nodig.</p>
+</div>
+<button class="dark" onclick="show('home')">Terug naar menu</button>
+</section>
 <section id="settings" class="screen"><h2>⚙️ Instellingen</h2><div class="card"><p>Geluid</p><div class="row"><button onclick="soundOn=true;toast('Geluid aan')">🔊 Aan</button><button class="secondary" onclick="soundOn=false;toast('Geluid uit')">🔇 Uit</button></div><p style="margin-top:12px">Besturing: pijltjes of A/D, spatie om te springen, X om aan te vallen.</p></div><button class="dark" onclick="show('home')">Terug</button></section>
 </main><div id="toast"></div></div></div>
 <script>
 const $=id=>document.getElementById(id);
 let data={coins:0,level:1,wins:0,name:'MonsterFan',color:'#83dc9b',eye:'#26384b',owned:['basis'],upgrades:[],custom:[]};
 try{data={...data,...JSON.parse(localStorage.getItem('monsterhop')||'{}')}}catch(e){}
+if(!Array.isArray(data.upgrades)) data.upgrades=[];
+data.upgrades=data.upgrades.filter(upgrade=>['heart','jump'].includes(upgrade));
 function persist(){localStorage.setItem('monsterhop',JSON.stringify(data));updateUI()}
 
 let authMode='login';
@@ -102,6 +123,8 @@ async function passwordHash(password){
   const digest=await crypto.subtle.digest('SHA-256',bytes);
   return Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,'0')).join('');
 }
+let isAdmin=false;
+const OWNER_PASSWORD_HASH='66a5f0fb297042affce29caf27619f4b8c0bfc29700a69e73f091d1e73f8412c';
 async function loginAccount(){
   const name=$('authName').value.trim(), pass=$('authPass').value;
   $('authError').textContent='';
@@ -109,8 +132,13 @@ async function loginAccount(){
   if(pass.length<8){$('authError').textContent='Gebruik minstens 8 tekens voor je wachtwoord.';return}
   try{
     const hash=await passwordHash(pass);
+    if(name.toUpperCase()==='OWNER' && hash===OWNER_PASSWORD_HASH){
+      isAdmin=true;data.name='OWNER';persist();enterGame();return;
+    }
+    isAdmin=false;
     let account=null;try{account=JSON.parse(localStorage.getItem(ACCOUNT_KEY)||'null')}catch(e){}
     if(authMode==='signup'){
+      if(name.toUpperCase()==='OWNER'){$('authError').textContent='Deze gebruikersnaam is gereserveerd.';return}
       if(account){$('authError').textContent='Er staat al een lokaal account op dit apparaat. Log daarmee in.';return}
       if(pass!==$('authConfirm').value){$('authError').textContent='De wachtwoorden zijn niet hetzelfde.';return}
       localStorage.setItem(ACCOUNT_KEY,JSON.stringify({name,hash}));
@@ -121,9 +149,14 @@ async function loginAccount(){
     }
   }catch(err){$('authError').textContent=err.message||'Inloggen lukte niet.'}
 }
-function enterGame(){ $('authPass').value='';$('authConfirm').value='';show('home');toast('Welkom bij MONSTER HOP!') }
+function enterGame(){ $('authPass').value='';$('authConfirm').value='';$('adminMenuButton').style.display=isAdmin?'block':'none';show('home');toast(isAdmin?'Welkom, OWNER! Admin controls actief.':'Welkom bij MONSTER HOP!') }
+function requireAdmin(){if(!isAdmin){toast('Geen toegang tot admin controls.');show('home');return false}return true}
+function adminAddCoins(){if(!requireAdmin())return;let n=Math.max(0,Math.min(999999,Number($('adminCoins').value)||0));data.coins+=Math.floor(n);persist();toast(n+' munten toegevoegd!')}
+function adminSetLevel(){if(!requireAdmin())return;data.level=Math.max(1,Math.min(9999,Math.floor(Number($('adminLevel').value)||1)));levelIndex=data.level-1;persist();toast('Level-update opgeslagen!')}
+function adminSetColor(){if(!requireAdmin())return;data.color=$('adminColor').value;persist();toast('Monsterkleur bijgewerkt!')}
+function adminResetProgress(){if(!requireAdmin())return;if(!confirm('Weet je zeker dat je de spelvoortgang wilt resetten?'))return;data.coins=0;data.level=1;data.wins=0;data.owned=['basis'];data.upgrades=[];persist();toast('Spelvoortgang gereset!')}
 function updateUI(){$('coins').textContent=data.coins;$('level').textContent=data.level;$('pLevel').textContent=data.level;$('pCoins').textContent=data.coins;$('pWins').textContent=data.wins;$('username').value=data.name;document.querySelectorAll('.monster').forEach(m=>m.style.background=data.color)}
-function show(id){document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));$(id).classList.add('active');if(id==='shop')renderShop();if(id==='profile')updateUI();if(id==='achievements')renderAchievements();if(id==='editor')drawEditor()}
+function show(id){if(id==='admin'&&!isAdmin){toast('Alleen het OWNER-account heeft toegang tot admin controls.');id='home'}document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));$(id).classList.add('active');if(id==='shop')renderShop();if(id==='profile')updateUI();if(id==='achievements')renderAchievements();if(id==='editor')drawEditor()}
 function toast(t){let el=$('toast');el.textContent=t;el.style.display='block';clearTimeout(window.tt);window.tt=setTimeout(()=>el.style.display='none',1800)}
 function saveName(){data.name=$('username').value.trim()||'MonsterFan';persist();toast('Profiel opgeslagen!')}
 const items=[
@@ -142,14 +175,18 @@ const items=[
 function renderShop(){$('shopItems').innerHTML='';items.forEach((it,i)=>{let bought=data.owned.includes(it.name);let d=document.createElement('div');d.className='shopItem';d.innerHTML=`<div style="font-size:30px">${it.emoji}</div><div>${it.name}</div><small>${bought?'In bezit':it.cost+' 🪙'}</small><button ${bought?'disabled':''} onclick="buy(${i})">${bought?'Gekocht':'Kopen'}</button>`;$('shopItems').appendChild(d)})}
 function buy(i){let it=items[i];if(data.owned.includes(it.name))return;if(data.coins<it.cost){toast('Niet genoeg munten!');return}data.coins-=it.cost;data.owned.push(it.name);if(it.type==='color')data.color=it.value;if(it.type==='eye')data.eye=it.value;if(it.type==='jump'||it.type==='heart')data.upgrades.push(it.type);persist();renderShop();toast(it.name+' gekocht!')}
 function renderAchievements(){let a=[['Eerste sprong',data.wins>=1],['Muntenverzamelaar · 100 munten',data.coins>=100],['Levelheld · 5 levels voltooid',data.wins>=5],['Monsterkampioen · 20 levels voltooid',data.wins>=20]];$('achList').innerHTML=a.map(x=>`<p style="text-align:left;padding:9px">${x[1]?'🏆':'🔒'} ${x[0]}</p>`).join('')}
-function saveName(){}
 let editorTool='platform',editorObjects=[];const ec=$('editCanvas'),ect=ec.getContext('2d');
 function drawEditor(){ect.clearRect(0,0,800,360);ect.fillStyle='#b8edf3';ect.fillRect(0,0,800,360);ect.fillStyle='#87cf8e';ect.fillRect(0,310,800,50);editorObjects.forEach(o=>{ect.font='30px sans-serif';if(o.t==='platform'){ect.fillStyle='#a86b45';ect.fillRect(o.x,o.y,90,18)}else ect.fillText(({coin:'🪙',enemy:'👾',spike:'🔺'})[o.t],o.x,o.y)})}
 ec.addEventListener('pointerdown',e=>{let r=ec.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*800,y=(e.clientY-r.top)/r.height*360;editorObjects.push({x,y,t:editorTool});drawEditor()});
 function clearEditor(){editorObjects=[];drawEditor()}
 function saveEditor(){data.custom=editorObjects.map(o=>({...o}));persist();toast('Eigen level opgeslagen!')}
-function playCustomLevel(){if(!editorObjects.length){toast('Plaats eerst onderdelen in je level!');return}data.custom=editorObjects.map(o=>({...o}));persist();levelIndex=-1;platforms=[{x:0,y:455,w:900,h:51}];coins=[];enemies=[];editorObjects.forEach(o=>{let x=o.x*1.125,y=o.y*(506/360);if(o.t==='platform')platforms.push({x,y,w:101,h:18});if(o.t==='coin')coins.push({x,y,taken:false});if(o.t==='enemy')enemies.push({x,y:y-40,dir:1,alive:true});if(o.t==='spike')platforms.push({x,y:y+15,w:40,h:15,spike:true})});player={x:25,y:390,vx:0,vy:0,w:42,h:48,ground:false,inv:0};runCoins=0;hp=3;frame=0;worldWidth=900;cameraX=0;hazards=[];checkpoints=[];activeCheckpoint=0;$('levelName').textContent='🧱 Jouw eigen level';updateHUD();show('game');playing=true;requestAnimationFrame(loop)}
+function playCustomLevel(){if(!editorObjects.length){toast('Plaats eerst onderdelen in je level!');return}data.custom=editorObjects.map(o=>({...o}));persist();levelIndex=-1;platforms=[{x:0,y:455,w:900,h:51}];coins=[];enemies=[];editorObjects.forEach(o=>{let x=o.x*1.125,y=o.y*(506/360);if(o.t==='platform')platforms.push({x,y,w:101,h:18});if(o.t==='coin')coins.push({x,y,taken:false});if(o.t==='enemy')enemies.push({x,y:y-40,dir:1,alive:true});if(o.t==='spike')platforms.push({x,y:y+15,w:40,h:15,spike:true})});player={x:25,y:390,vx:0,vy:0,w:42,h:48,ground:false,inv:0};runCoins=0;hp=3;frame=0;worldWidth=900;cameraX=0;hazards=[];checkpoints=[];activeCheckpoint=0;lastFrameTime=0;$('levelName').textContent='🧱 Jouw eigen level';updateHUD();show('game');playing=true;requestAnimationFrame(loop)}
 const c=$('canvas'),ctx=c.getContext('2d');let keys={},player,enemies,coins,platforms,hazards=[],checkpoints=[],activeCheckpoint=0,runCoins,hp,frame,levelIndex=0,playing=false,won=false,cameraX=0,worldWidth=2600;
+
+/* VASTE MAXIMALE LOOPSNEHEID */
+const NORMAL_MOVE_SPEED=216;
+let lastFrameTime=0;
+
 const themes=[['🍬 Snoepwereld','#f7a9c7','#ffe5a8'],['🌴 Jungle','#8bdc9c','#c9ed9b'],['❄️ IJsland','#9be4f3','#e5fbff'],['🌋 Vulkanen','#f6a17b','#ffd08a'],['🌙 Ruimte','#8e91d8','#c5b9ff']];
 function makeLevel(){
  const idx=((Number(levelIndex)||0)%themes.length+themes.length)%themes.length;
@@ -173,11 +210,11 @@ function makeLevel(){
  activeCheckpoint=0;
  if(checkpoints.length)checkpoints[0].active=true;
  player={x:55,y:342,vx:0,vy:0,w:42,h:48,ground:false,inv:0,spawnX:55,spawnY:342};
- runCoins=0;hp=3+(data.upgrades.includes('heart')?1:0);frame=0;won=false;updateHUD();
+ runCoins=0;hp=3+(data.upgrades.includes('heart')?1:0);frame=0;won=false;lastFrameTime=0;updateHUD();
 }
-function startGame(){levelIndex=Math.max(0,data.level-1);makeLevel();show('game');playing=true;requestAnimationFrame(loop)}
-function restart(){makeLevel();playing=true;requestAnimationFrame(loop)}
-function updateHUD(){$('hp').textContent=hp;$('runCoins').textContent=runCoins}
+function startGame(){levelIndex=Math.max(0,data.level-1);makeLevel();show('game');playing=true;lastFrameTime=0;requestAnimationFrame(loop)}
+function restart(){makeLevel();playing=true;lastFrameTime=0;requestAnimationFrame(loop)}
+function updateHUD(){$('runCoins').textContent=runCoins}
 function drawMonster(x,y){ctx.save();ctx.translate(x,y);ctx.fillStyle=data.color;ctx.strokeStyle='#26384b';ctx.lineWidth=4;ctx.beginPath();ctx.ellipse(21,25,20,23,0,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(22,18,10,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle=data.eye||'#26384b';ctx.beginPath();ctx.arc(25,18,4,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#26384b';ctx.lineWidth=3;ctx.beginPath();ctx.arc(24,34,6,.1,Math.PI-.1);ctx.stroke();ctx.restore()}
 
 function respawnAtCheckpoint(){
@@ -197,18 +234,29 @@ function updateCheckpoints(){
  });
 }
 
-function loop(){
+function loop(timestamp){
  if(!playing)return;
+
+ /* Beperk de tijdstap zodat een hapering nooit een snelheidssprong veroorzaakt. */
+ const now=Number.isFinite(timestamp)?timestamp:performance.now();
+ const deltaSeconds=lastFrameTime===0?1/60:Math.min(Math.max((now-lastFrameTime)/1000,0),1/30);
+ lastFrameTime=now;
+
  frame++;
- player.vx=(keys.right?3.6:0)-(keys.left?3.6:0);
- player.x=Math.max(0,Math.min(worldWidth-45,player.x+player.vx));
+
+ /* Horizontale snelheid: maximaal 216 pixels per seconde.
+    Dat is exact 3,6 pixels per frame bij 60 FPS. */
+ const direction=(keys.right?1:0)-(keys.left?1:0);
+ player.vx=direction*NORMAL_MOVE_SPEED*deltaSeconds;
+ player.x=Math.max(0,Math.min(worldWidth-player.w,player.x+player.vx));
+
  platforms.forEach(p=>{if(p.moving){p.x=p.baseX+Math.sin(frame/55+p.phase)*48;p.y=p.baseY+Math.sin(frame/42+p.phase)*22}});
  player.vy+=.55;player.y+=player.vy;player.ground=false;
  platforms.forEach(p=>{if(!p.ground&&player.x+player.w>p.x&&player.x<p.x+p.w&&player.y+player.h>=p.y&&player.y+player.h<=p.y+20&&player.vy>=0){player.y=p.y-player.h;player.vy=0;player.ground=true}});
- if(player.y+player.h>=478){hp--;respawnAtCheckpoint();if(hp<=0){updateHUD();toast('De lava heeft je geraakt!');playing=false;return}}
+ if(player.y+player.h>=478){respawnAtCheckpoint();toast('Lava! Terug naar je checkpoint.')}
  if(player.inv>0)player.inv--;
- hazards.forEach(h=>{if(player.x+player.w>h.x&&player.x<h.x+h.w&&player.y+player.h>h.y&&player.y<h.y+h.h&&player.inv===0){hp--;respawnAtCheckpoint();if(hp<=0){updateHUD();toast('Pas op voor de spikes!');playing=false;return}}});
- enemies.forEach(e=>{if(!e.alive)return;e.x+=e.dir*e.speed;if(e.x<e.min||e.x>e.max)e.dir*=-1;if(player.x+player.w>e.x&&player.x<e.x+35&&player.y+player.h>e.y&&player.y<e.y+40){if(player.vy>1&&player.y+player.h<e.y+22){e.alive=false;player.vy=-9}else if(player.inv===0){hp--;respawnAtCheckpoint();if(hp<=0){updateHUD();toast('Een monster heeft je geraakt!');playing=false;return}}}});
+ hazards.forEach(h=>{if(player.x+player.w>h.x&&player.x<h.x+h.w&&player.y+player.h>h.y&&player.y<h.y+h.h&&player.inv===0){respawnAtCheckpoint();toast('Spike geraakt! Terug naar je checkpoint.')}});
+ enemies.forEach(e=>{if(!e.alive)return;e.x+=e.dir*e.speed;if(e.x<e.min||e.x>e.max)e.dir*=-1;if(player.x+player.w>e.x&&player.x<e.x+35&&player.y+player.h>e.y&&player.y<e.y+40){if(player.vy>1&&player.y+player.h<e.y+22){e.alive=false;player.vy=-9}else if(player.inv===0){respawnAtCheckpoint();toast('Monster geraakt! Terug naar je checkpoint.')}}});
  coins.forEach(o=>{if(!o.taken&&Math.abs(player.x+20-o.x)<27&&Math.abs(player.y+20-o.y)<30){o.taken=true;runCoins++;updateHUD()}});
  updateCheckpoints();
  if(player.x>worldWidth-115){finishLevel();return}
@@ -228,7 +276,7 @@ function loop(){
  requestAnimationFrame(loop);
 }
 function idxTheme(){return ((Number(levelIndex)||0)%themes.length+themes.length)%themes.length}
-function finishLevel(){if(!playing)return;playing=false;data.coins+=runCoins+10;data.wins++;data.level++;persist();toast('Level voltooid! +'+(runCoins+10)+' munten');setTimeout(()=>{if(confirm('Level voltooid! Nog een level spelen?')){levelIndex++;makeLevel();playing=true;requestAnimationFrame(loop)}else show('home')},400)}
+function finishLevel(){if(!playing)return;playing=false;data.coins+=runCoins+10;data.wins++;data.level++;persist();toast('Level voltooid! +'+(runCoins+10)+' munten');setTimeout(()=>{if(confirm('Level voltooid! Nog een level spelen?')){levelIndex++;makeLevel();playing=true;lastFrameTime=0;requestAnimationFrame(loop)}else show('home')},400)}
 function jump(){if(player&&player.ground){player.vy=data.upgrades.includes('jump')?-13:-10;player.ground=false}}
 function attack(){if(!player)return;enemies.forEach(e=>{if(e.alive&&Math.abs((player.x+20)-(e.x+15))<75&&Math.abs(player.y-e.y)<55)e.alive=false})}
 function bindHold(id,k){let b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true});['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false))}
